@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>STT Bridge — Chrome (en-NG)</title>
+  <style>
+    body { font-family: system-ui, sans-serif; padding: 24px; background: #111; color: #eee; }
+    button { padding: 10px 18px; margin-right: 8px; cursor: pointer; font-size: 14px; }
+    #log { margin-top: 16px; font-family: monospace; white-space: pre-wrap; color: #9f9; }
+    #interim { margin-top: 8px; font-family: monospace; color: #aaa; font-style: italic; }
+  </style>
+</head>
+<body>
+  <h2>Church Projection — Chrome STT (en-NG)</h2>
+  <button onclick="startListening()">Start Listening</button>
+  <button onclick="stopListening()">Stop Listening</button>
+  <p>Status: <strong id="status">Idle</strong></p>
+  <div id="interim"></div>
+  <div id="log"></div>
+
+  <script>
+    const statusEl = document.getElementById("status");
+    const interimEl = document.getElementById("interim");
+    const logEl = document.getElementById("log");
+
+    const ws = new WebSocket(`ws://${location.host}/ws/transcript`);
+    let shouldListen = false;
+    let rec = null;
+
+    function initRecognition() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        statusEl.textContent = "Web Speech API not supported (use Chrome or Edge)";
+        return null;
+      }
+      const r = new SR();
+      r.lang = "en-US";
+      r.continuous = true;
+      r.interimResults = true;
+
+      r.onresult = (e) => {
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const res = e.results[i];
+          const text = res[0].transcript.trim();
+          if (!text) continue;
+
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({
+              text: text,
+              is_final: res.isFinal,
+              source: "chrome"
+            }));
+          }
+
+          if (res.isFinal) {
+            interimEl.textContent = "";
+            logEl.textContent = `[final] ${text}\n` + logEl.textContent;
+          } else {
+            interimEl.textContent = `[interim] ${text}`;
+          }
+        }
+      };
+
+      r.onerror = (e) => {
+        if (e.error !== "no-speech" && e.error !== "aborted") {
+          statusEl.textContent = `Error: ${e.error}`;
+          console.warn("Speech error:", e.error);
+        }
+      };
+
+      r.onend = () => {
+        if (shouldListen) {
+          setTimeout(() => {
+            try { r.start(); } catch (_) {}
+          }, 250);
+        }
+      };
+
+      return r;
+    }
+
+    function startListening() {
+      if (!rec) rec = initRecognition();
+      if (!rec) return;
+      shouldListen = true;
+      statusEl.textContent = "Listening (en-US)...";
+      try { rec.start(); } catch (_) {}
+    }
+
+    function stopListening() {
+      shouldListen = false;
+      statusEl.textContent = "Stopped";
+      interimEl.textContent = "";
+      if (rec) try { rec.stop(); } catch (_) {}
+    }
+  </script>
+</body>
+</html>
