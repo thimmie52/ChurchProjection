@@ -35,12 +35,12 @@ def has_cue(text: str) -> bool:
     return bool(CUE_PATTERN.search(text))
 
 
-def extract_references(text: str) -> list[dict]:
+async def extract_references(text: str) -> list[dict]:
     if not text.strip() or not has_cue(text):
         return []
 
     try:
-        resp = client.models.generate_content(
+        resp = await client.aio.models.generate_content(
             model="gemini-2.5-flash",
             contents=text,
             config=types.GenerateContentConfig(
