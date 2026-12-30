@@ -2,19 +2,57 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>STT Bridge — Chrome (en-NG)</title>
+  <title>Church Projection — Live Test</title>
   <style>
-    body { font-family: system-ui, sans-serif; padding: 24px; background: #111; color: #eee; }
+    body {
+      font-family: system-ui, sans-serif;
+      padding: 24px;
+      background: #111;
+      color: #eee;
+      max-width: 900px;
+      margin: 0 auto;
+    }
     button { padding: 10px 18px; margin-right: 8px; cursor: pointer; font-size: 14px; }
-    #log { margin-top: 16px; font-family: monospace; white-space: pre-wrap; color: #9f9; }
-    #interim { margin-top: 8px; font-family: monospace; color: #aaa; font-style: italic; }
+    #verse-box {
+      margin: 20px 0;
+      padding: 28px;
+      background: #1a1f2e;
+      border: 1px solid #334;
+      border-radius: 10px;
+      min-height: 120px;
+    }
+    #verse-ref {
+      font-size: 24px;
+      font-weight: 700;
+      color: #ffd166;
+      margin-bottom: 12px;
+    }
+    #verse-text {
+      font-size: 20px;
+      line-height: 1.5;
+      color: #fff;
+    }
+    #verse-meta {
+      margin-top: 12px;
+      font-size: 12px;
+      color: #889;
+    }
+    #interim { margin-top: 8px; font-family: monospace; color: #aaa; font-style: italic; min-height: 18px; }
+    #log { margin-top: 16px; font-family: monospace; white-space: pre-wrap; color: #9f9; font-size: 13px; }
   </style>
 </head>
 <body>
-  <h2>Church Projection — Chrome STT (en-NG)</h2>
+  <h2>Church Projection — Live Test</h2>
   <button onclick="startListening()">Start Listening</button>
   <button onclick="stopListening()">Stop Listening</button>
   <p>Status: <strong id="status">Idle</strong></p>
+
+  <div id="verse-box">
+    <div id="verse-ref">Waiting for a Bible verse...</div>
+    <div id="verse-text"></div>
+    <div id="verse-meta"></div>
+  </div>
+
   <div id="interim"></div>
   <div id="log"></div>
 
@@ -22,10 +60,25 @@
     const statusEl = document.getElementById("status");
     const interimEl = document.getElementById("interim");
     const logEl = document.getElementById("log");
+    const verseRefEl = document.getElementById("verse-ref");
+    const verseTextEl = document.getElementById("verse-text");
+    const verseMetaEl = document.getElementById("verse-meta");
 
     const ws = new WebSocket(`ws://${location.host}/ws/transcript`);
     let shouldListen = false;
     let rec = null;
+
+    ws.onmessage = (event) => {
+      const msg = JSON.parse(event.data);
+      if (msg.type === "scripture" && msg.data) {
+        const s = msg.data;
+        verseRefEl.textContent = s.reference;
+        verseTextEl.innerHTML = s.verses
+          .map(v => `<strong>${v.verse}</strong> ${v.text}`)
+          .join("<br><br>");
+        verseMetaEl.textContent = s.translation;
+      }
+    };
 
     function initRecognition() {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -34,7 +87,7 @@
         return null;
       }
       const r = new SR();
-      r.lang = "en-US";
+      r.lang = "en-NG";
       r.continuous = true;
       r.interimResults = true;
 
@@ -83,7 +136,7 @@
       if (!rec) rec = initRecognition();
       if (!rec) return;
       shouldListen = true;
-      statusEl.textContent = "Listening (en-US)...";
+      statusEl.textContent = "Listening (en-NG)...";
       try { rec.start(); } catch (_) {}
     }
 
