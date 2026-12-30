@@ -1,7 +1,7 @@
 /* The projected slide. Used full-size on /display and as the small monitors on /operator. */
 .screen {
   --bg: #000; --ink: #fff; --ref: #e9c46a;
-  position: relative; overflow: hidden; background: var(--bg); color: var(--ink);
+  position: relative; isolation: isolate; overflow: hidden; background: var(--bg); color: var(--ink);
   font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
 }
 .screen[data-theme="navy"]  { --bg: #0c1a33; --ink: #f6f4ec; --ref: #f0c808; }
@@ -20,4 +20,19 @@
 .slide p { margin: 0; text-wrap: balance; overflow-wrap: break-word; }
 .slide sup { font-size: .5em; margin-right: .25em; color: var(--ref); line-height: 0; }
 .slide footer { margin-top: .7em; font-size: max(.55em, var(--ref-min)); color: var(--ref); }
+/* Upper and lower third: only the strip behind the text is darkened, the rest of the picture stays clear. */
+.backdrop { z-index: 0; }
+.slide { z-index: 2; }
+.screen[data-position="upper"] .slide, .screen[data-position="lower"] .slide { inset: 2.5% 4% auto; height: 28.33%; line-height: 1.22; }
+.screen[data-position="lower"] .slide { inset: auto 4% 2.5%; }
+.screen:not([data-position="full"]) .slide footer { margin-top: .3em; }
+.screen:not([data-position="full"]) .backdrop::after { content: none; }
+.screen:not([data-position="full"]):has(.slide)::before {
+  content: ""; position: absolute; z-index: 1; left: 0; right: 0; height: 33.33%;
+}
+.screen[data-position="upper"]::before { top: 0; }
+.screen[data-position="lower"]::before { bottom: 0; }
+.screen.has-image::before { background: #000; opacity: var(--dim); }
+.screen[data-theme="green"]:not(.has-image)::before { background: #111; }
+.screen[data-theme="green"]:not(.has-image):not([data-position="full"]) { --ref: #e9c46a; }
 @media (prefers-reduced-motion: reduce) { .slide { transition: none; } }

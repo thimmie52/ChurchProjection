@@ -10,7 +10,8 @@ function fitSlide(screen) {
     return slide.scrollHeight <= slide.clientHeight && slide.scrollWidth <= slide.clientWidth;
   };
   let low = 2;
-  let high = height * 0.1 * (Number(screen.dataset.size) || 100) / 100;
+  const largest = screen.dataset.position === "full" ? 0.1 : 0.07;
+  let high = height * largest * (Number(screen.dataset.size) || 100) / 100;
   if (fits(high)) return;
   for (let i = 0; i < 12; i++) {
     const middle = (low + high) / 2;
@@ -22,7 +23,7 @@ function fitSlide(screen) {
 // The image stays in place while verses change, and only appears once it has loaded.
 function drawBackdrop(screen, look) {
   let backdrop = screen.querySelector(".backdrop");
-  backdrop?.style.setProperty("--dim", look.dim / 100);
+  screen.style.setProperty("--dim", look.dim / 100);
   if ((screen.dataset.image || "") === look.image) return;
   screen.dataset.image = look.image;
   const clear = () => { backdrop?.remove(); screen.classList.remove("has-image"); };
@@ -34,7 +35,6 @@ function drawBackdrop(screen, look) {
     if (!backdrop) {
       backdrop = document.createElement("div");
       backdrop.className = "backdrop";
-      backdrop.style.setProperty("--dim", look.dim / 100);
       screen.prepend(backdrop);
     }
     backdrop.style.backgroundImage = `url("${url}")`;
@@ -50,11 +50,12 @@ function drawBackdrop(screen, look) {
 
 function drawSlide(screen, slide, look) {
   drawBackdrop(screen, look);
-  const key = JSON.stringify([slide, look.theme, look.size, look.numbers]);
+  const key = JSON.stringify([slide, look.theme, look.size, look.numbers, look.position]);
   if (screen.dataset.key === key) return;
   screen.dataset.key = key;
   screen.dataset.theme = look.theme;
   screen.dataset.size = look.size;
+  screen.dataset.position = look.position;
   screen.querySelector(".slide")?.remove();
   if (!slide) return;
 

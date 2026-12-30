@@ -89,7 +89,9 @@ function render() {
 
   const slides = preview && preview.slides.length > 1 ? preview.slides : [];
   $("slides").replaceChildren(...slides.map((slide, index) => {
-    const b = button(slide.label.split(":").pop(), () => act("slide", { index }), `Preview ${slide.label}`);
+    const same = slides.filter((s) => s.label === slide.label); // the parts of a split verse: 9a, 9b, 9c
+    const part = same.length > 1 ? "abcdefgh"[same.indexOf(slide)] : "";
+    const b = button(slide.label.split(":").pop() + part, () => act("slide", { index }), `Preview ${slide.label}${part}`);
     b.setAttribute("aria-current", String(index === preview.index));
     return b;
   }));
@@ -103,6 +105,7 @@ function render() {
   $("displays").classList.toggle("none", !state.displays);
   if (document.activeElement !== $("size")) $("size").value = look.size;
   $("theme").value = look.theme;
+  document.querySelector(`[name="position"][value="${look.position}"]`).checked = true;
   $("numbers").checked = look.numbers;
   drawImages();
   renderMic();
@@ -252,6 +255,7 @@ $("listen").onclick = () => {
 document.querySelectorAll("[data-action]").forEach((b) => { b.onclick = () => act(b.dataset.action); });
 $("queue-preview").onclick = () => state?.preview && act("queue", { reference: state.preview.reference });
 document.querySelectorAll('[name="mode"]').forEach((r) => { r.onchange = () => act("mode", { value: r.value }); });
+document.querySelectorAll('[name="position"]').forEach((r) => { r.onchange = () => act("look", { value: { position: r.value } }); });
 $("theme").onchange = (e) => act("look", { value: { theme: e.target.value } });
 $("size").oninput = (e) => act("look", { value: { size: Number(e.target.value) } });
 $("dim").oninput = (e) => act("look", { value: { dim: Number(e.target.value) } });
@@ -283,6 +287,13 @@ $("open-display").onclick = () => {
   window.open("/display", "projector", "popup,width=960,height=540");
   notify("Drag the new window to the projector screen, then press F for full screen.");
 };
+
+// After a mouse click on a setting, give the arrow keys back to Next and Previous.
+addEventListener("change", (event) => {
+  if (event.target.matches("select, [type=radio], [type=checkbox], [type=range]") && !event.target.matches(":focus-visible")) {
+    event.target.blur();
+  }
+});
 
 addEventListener("keydown", (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
