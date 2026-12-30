@@ -29,8 +29,13 @@ Under "Projector look", click **Add image** (JPG, PNG or WebP, up to 20 MB), the
 readable over bright photos. The image stays up when the verse is cleared. Images are kept in the `backgrounds` folder on
 the computer running the server and are not committed to git.
 
+## Quoted verses
+When scripture is quoted without its reference, the verse is suggested in "Heard" with a "Quoted" label. Suggestions never
+go to the projector by themselves, even in Auto. Matching uses the KJV text, so quotes from very different translations
+may be missed. If wrong verses are suggested too often, raise `MIN_WEIGHT` in `quotes.py`; if quotes are missed, lower it.
+
 ## Listening
-- **Chrome** speech recognition needs internet.
+- **Chrome** speech recognition needs internet. It is set to Nigerian English (`en-NG`).
 - **Whisper** runs offline on the computer running the server, using its microphone. The first use downloads the model,
   so start it once while online.
 

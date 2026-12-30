@@ -119,6 +119,7 @@ class Live:
     def __init__(self, detector: Detector):
         self.detector = detector
         self.operators, self.displays = set(), set()
+        self.listeners = set()  # pages that send the transcript; they get each heard verse back
         self.preview = self.live = None
         self.queue, self.detections = [], []
         self.mode = "manual"
@@ -175,9 +176,9 @@ class Live:
         self._show(passage)
         await self.broadcast()
 
-    async def detected(self, passage, sure):
+    async def detected(self, passage, sure, quoted=False):
         """Add a detection to the operator's list, and show it if Auto mode allows."""
-        item = _summary(passage)
+        item = {**_summary(passage), "quoted": quoted}
         self.detections = [item, *(d for d in self.detections if d["reference"] != item["reference"])][:MAX_DETECTIONS]
         if self.mode == "auto" and sure and not (self.live and self.live["reference"] == item["reference"]):
             delay = AUTO_HOLD_SECONDS - (time.monotonic() - self._changed_at)
@@ -187,6 +188,9 @@ class Live:
             else:
                 self._show(passage)
         await self.broadcast()
+        await self._send(self.listeners, {"type": "scripture", "data": {
+            "reference": passage["reference"], "translation": passage["translation"],
+            "verses": [verse for slide in passage["slides"] for verse in slide["verses"]]}})
 
     def _step(self, step):
         passage = self.live or self.preview

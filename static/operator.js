@@ -56,6 +56,12 @@ function drawList(list, items, emptyText, extraButton) {
     name.textContent = reference;
     const line = document.createElement("span");
     line.textContent = text.length > 90 ? `${text.slice(0, 90)}…` : text;
+    if (item.quoted) {
+      const tag = document.createElement("em");
+      tag.textContent = "Quoted";
+      tag.title = "Matched from the words, no reference was spoken";
+      line.prepend(tag, " ");
+    }
     pick.append(name, line);
     li.append(pick, button("Show", () => act("show", { reference }), `Show ${reference} now`), extraButton(reference));
     return li;
@@ -185,7 +191,7 @@ function startChrome() {
   chromeOn = true;
   const session = new Recognition();
   recognition = session;
-  session.lang = "en-US";
+  session.lang = "en-NG";
   session.continuous = true;
   session.interimResults = true;
   session.onresult = (event) => {

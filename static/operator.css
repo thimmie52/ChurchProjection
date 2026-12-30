@@ -58,6 +58,7 @@ main > section + section { border-left: 1px solid var(--line); }
 .verses .pick:hover { background: var(--raise); }
 .verses .pick strong, .verses .pick span { display: block; overflow: hidden; text-overflow: ellipsis; }
 .verses .pick span { color: var(--soft); font-size: 13px; }
+.verses .pick em { font-style: normal; font-weight: 400; color: #f2b84b; }
 .verses li > button:not(.pick) { min-height: 30px; padding: 3px 8px; font-size: 13px; }
 .empty { color: var(--soft); padding: 8px 0; margin: 0; }
 
