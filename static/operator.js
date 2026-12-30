@@ -98,7 +98,26 @@ function render() {
   if (document.activeElement !== $("size")) $("size").value = look.size;
   $("theme").value = look.theme;
   $("numbers").checked = look.numbers;
+  drawImages();
   renderMic();
+}
+
+function drawImages() {
+  const { images, look } = state;
+  $("image-options").hidden = !look.image;
+  if (document.activeElement !== $("dim")) $("dim").value = look.dim;
+  const list = $("images");
+  const key = JSON.stringify([images, look.image]);
+  if (list.dataset.key === key) return;
+  list.dataset.key = key;
+  const focused = [...list.children].indexOf(document.activeElement);
+  list.replaceChildren(...["", ...images].map((image, i) => {
+    const b = button(image ? "" : "None", () => act("look", { value: { image } }), image ? `Background image ${i}` : "No image");
+    if (image) b.style.backgroundImage = `url("/backgrounds/${image}")`;
+    b.setAttribute("aria-pressed", String(image === look.image));
+    return b;
+  }));
+  list.children[focused]?.focus();
 }
 
 function addTranscript({ text, is_final }) {
@@ -229,6 +248,30 @@ $("queue-preview").onclick = () => state?.preview && act("queue", { reference: s
 document.querySelectorAll('[name="mode"]').forEach((r) => { r.onchange = () => act("mode", { value: r.value }); });
 $("theme").onchange = (e) => act("look", { value: { theme: e.target.value } });
 $("size").oninput = (e) => act("look", { value: { size: Number(e.target.value) } });
+$("dim").oninput = (e) => act("look", { value: { dim: Number(e.target.value) } });
+$("add-image").onclick = () => $("image-file").click();
+$("image-file").onchange = async (e) => {
+  const files = [...e.target.files];
+  e.target.value = "";
+  $("add-image").disabled = true;
+  const problems = [];
+  for (const file of files) {
+    try {
+      const response = await fetch("/api/backgrounds", { method: "POST", body: file });
+      if (!response.ok) problems.push(`${file.name} ${(await response.json()).detail}.`);
+    } catch {
+      problems.push(`${file.name} could not be uploaded. Check that the server is running and the file is under 20 MB.`);
+    }
+  }
+  $("add-image").disabled = false;
+  if (problems.length) notify(problems.join(" "));
+};
+$("delete-image").onclick = async () => {
+  const image = state?.look.image;
+  if (!image || !confirm("Delete this image from the app?")) return;
+  const response = await fetch(`/api/backgrounds/${image}`, { method: "DELETE" }).catch(() => null);
+  if (!response?.ok) notify("The image could not be deleted.");
+};
 $("numbers").onchange = (e) => act("look", { value: { numbers: e.target.checked } });
 $("open-display").onclick = () => {
   window.open("/display", "projector", "popup,width=960,height=540");

@@ -24,6 +24,11 @@ Nothing here costs money by default: verses are detected on this computer, and t
 In **Manual**, heard verses wait in the "Heard" list. In **Auto**, a reference with a clear chapter and verse goes
 straight to the projector, and each verse stays up for at least 6 seconds.
 
+## Background images
+Under "Projector look", click **Add image** (JPG, PNG or WebP, up to 20 MB), then pick it. "Darken image" keeps verses
+readable over bright photos. The image stays up when the verse is cleared. Images are kept in the `backgrounds` folder on
+the computer running the server and are not committed to git.
+
 ## Listening
 - **Chrome** speech recognition needs internet.
 - **Whisper** runs offline on the computer running the server, using its microphone. The first use downloads the model,

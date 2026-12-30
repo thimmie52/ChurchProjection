@@ -1,16 +1,17 @@
 import asyncio
+import hashlib
 import os
 import time
 from pathlib import Path
 from urllib.parse import urlparse
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from detector import Detector
-from live import Live, build_passage, search
+from live import BACKGROUNDS, Live, background_images, build_passage, search
 
 load_dotenv()
 BASE = Path(__file__).parent
@@ -23,6 +24,7 @@ GEMINI_DAILY_LIMIT = int(os.getenv("GEMINI_DAILY_LIMIT", "20"))
 
 app = FastAPI()
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
+app.mount("/backgrounds", StaticFiles(directory=BACKGROUNDS), name="backgrounds")
 detector = Detector()
 live = Live(detector)
 tasks = set()
@@ -84,7 +86,7 @@ async def handle_transcript(text: str, is_final: bool):
         task.add_done_callback(tasks.discard)
 
 
-def same_origin(ws: WebSocket) -> bool:
+def same_origin(ws: WebSocket | Request) -> bool:
     """Stops other websites open in the browser from controlling the projector."""
     origin = ws.headers.get("origin")
     return origin is None or urlparse(origin).netloc == ws.headers.get("host")
@@ -103,6 +105,52 @@ async def transcript_ws(ws: WebSocket):
                 await handle_transcript(text, bool(data.get("is_final")))
     except WebSocketDisconnect:
         pass
+
+
+# --- background images -------------------------------------------------------
+
+MAX_IMAGE_BYTES = 20 * 1024 * 1024
+
+
+def image_type(data: bytes) -> str | None:
+    if data.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp"
+    return None
+
+
+@app.post("/api/backgrounds")
+async def add_background(request: Request):
+    """The request body is the image file itself."""
+    if not same_origin(request):
+        raise HTTPException(403)
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > MAX_IMAGE_BYTES:
+            raise HTTPException(413, "is larger than 20 MB")
+    suffix = image_type(data)
+    if not suffix:
+        raise HTTPException(415, "is not a JPG, PNG or WebP image")
+    name = hashlib.sha256(data).hexdigest()[:16] + suffix  # the same image twice is stored once
+    (BACKGROUNDS / name).write_bytes(data)
+    await live.broadcast()
+    return {"name": name}
+
+
+@app.delete("/api/backgrounds/{name}")
+async def remove_background(name: str, request: Request):
+    if not same_origin(request):
+        raise HTTPException(403)
+    if name not in background_images():
+        raise HTTPException(404)
+    if live.look["image"] == name:
+        live.look["image"] = ""
+    (BACKGROUNDS / name).unlink()
+    await live.broadcast()
 
 
 # --- Whisper: offline listening on the server computer's microphone ---------

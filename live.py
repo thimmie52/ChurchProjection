@@ -2,6 +2,7 @@
 import asyncio
 import re
 import time
+from pathlib import Path
 
 from bible import BOOKS, DISPLAY, LAST_VERSE, VERSES, find_book, get_verse
 from detector import Detector
@@ -10,6 +11,8 @@ SLIDE_CHARS = 260         # verses are grouped onto a slide up to this length
 AUTO_HOLD_SECONDS = 6     # in Auto, a verse stays up at least this long
 MAX_DETECTIONS = 30
 THEMES = ("black", "navy", "paper", "green")
+BACKGROUNDS = Path(__file__).parent / "backgrounds"  # uploaded images
+BACKGROUNDS.mkdir(exist_ok=True)
 
 ABBREVIATIONS = {
     "jn": "John", "jhn": "John", "mt": "Matt", "mk": "Mark", "mrk": "Mark", "lk": "Luke", "gn": "Gen", "ex": "Exod",
@@ -106,6 +109,12 @@ def _summary(passage):
     return {"reference": passage["reference"], "text": passage["slides"][0]["verses"][0]["text"]}
 
 
+def background_images() -> list[str]:
+    """File names of the uploaded backgrounds, newest first."""
+    files = [f for f in BACKGROUNDS.iterdir() if f.suffix in (".jpg", ".png", ".webp")]
+    return [f.name for f in sorted(files, key=lambda f: f.stat().st_mtime, reverse=True)]
+
+
 class Live:
     def __init__(self, detector: Detector):
         self.detector = detector
@@ -113,7 +122,7 @@ class Live:
         self.preview = self.live = None
         self.queue, self.detections = [], []
         self.mode = "manual"
-        self.look = {"theme": "black", "size": 100, "numbers": True}
+        self.look = {"theme": "black", "size": 100, "numbers": True, "image": "", "dim": 45}
         self.whisper = {"state": "off", "error": ""}
         self._changed_at = 0.0
         self._waiting = None  # the Auto-mode task holding the next verse
@@ -129,7 +138,7 @@ class Live:
     def operator_state(self):
         return {"type": "state", "preview": self.preview, "live": self.live, "queue": self.queue,
                 "detections": self.detections, "mode": self.mode, "look": self.look, "whisper": self.whisper,
-                "displays": len(self.displays)}
+                "displays": len(self.displays), "images": background_images()}
 
     async def _send(self, group, message):
         async def one(ws):
@@ -237,5 +246,9 @@ class Live:
                 self.look["theme"] = value["theme"]
             if "size" in value:
                 self.look["size"] = max(50, min(int(value["size"]), 150))
+            if value.get("image") == "" or value.get("image") in background_images():
+                self.look["image"] = value["image"]
+            if "dim" in value:
+                self.look["dim"] = max(0, min(int(value["dim"]), 85))
             if "numbers" in value:
                 self.look["numbers"] = bool(value["numbers"])

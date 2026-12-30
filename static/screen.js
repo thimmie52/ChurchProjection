@@ -19,13 +19,43 @@ function fitSlide(screen) {
   fits(low);
 }
 
+// The image stays in place while verses change, and only appears once it has loaded.
+function drawBackdrop(screen, look) {
+  let backdrop = screen.querySelector(".backdrop");
+  backdrop?.style.setProperty("--dim", look.dim / 100);
+  if ((screen.dataset.image || "") === look.image) return;
+  screen.dataset.image = look.image;
+  const clear = () => { backdrop?.remove(); screen.classList.remove("has-image"); };
+  if (!look.image) return clear();
+  const url = `/backgrounds/${look.image}`;
+  const image = new Image();
+  image.onload = () => {
+    if (screen.dataset.image !== look.image) return; // another one was picked meanwhile
+    if (!backdrop) {
+      backdrop = document.createElement("div");
+      backdrop.className = "backdrop";
+      backdrop.style.setProperty("--dim", look.dim / 100);
+      screen.prepend(backdrop);
+    }
+    backdrop.style.backgroundImage = `url("${url}")`;
+    screen.classList.add("has-image");
+  };
+  image.onerror = () => {
+    if (screen.dataset.image !== look.image) return;
+    screen.dataset.image = ""; // so the next update tries again
+    clear();
+  };
+  image.src = url;
+}
+
 function drawSlide(screen, slide, look) {
-  const key = JSON.stringify([slide, look]);
+  drawBackdrop(screen, look);
+  const key = JSON.stringify([slide, look.theme, look.size, look.numbers]);
   if (screen.dataset.key === key) return;
   screen.dataset.key = key;
   screen.dataset.theme = look.theme;
   screen.dataset.size = look.size;
-  screen.replaceChildren();
+  screen.querySelector(".slide")?.remove();
   if (!slide) return;
 
   const box = document.createElement("div");

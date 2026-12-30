@@ -8,6 +8,10 @@
 .screen[data-theme="paper"] { --bg: #f7f5ef; --ink: #1b1b1b; --ref: #8a2b1d; }
 .screen[data-theme="green"] { --bg: #00b140; --ink: #fff; --ref: #fff; }
 .screen[data-theme="green"] .slide { text-shadow: 0 0 .12em #000, 0 0 .04em #000; }
+.backdrop { position: absolute; inset: 0; background: center / cover no-repeat; }
+.backdrop::after { content: ""; position: absolute; inset: 0; background: #000; opacity: var(--dim); }
+.screen.has-image { --ink: #fff; --ref: #f3d27c; }
+.screen.has-image .slide { text-shadow: 0 .03em .15em rgb(0 0 0 / .8); }
 .slide {
   position: absolute; inset: 6% 7%; display: flex; flex-direction: column; justify-content: center;
   text-align: center; line-height: 1.28; transition: opacity .25s;
