@@ -83,7 +83,12 @@ class WhisperListener:
                 elif len(speech) * BLOCK >= MAX_SAMPLES:
                     self._transcribe(speech, True)
                     speech = speech[-SAMPLE_RATE // BLOCK:]  # keep 1s overlap
-                    new_samples
+                    new_samples = 0
+                elif new_samples >= PARTIAL_EVERY and self._audio_queue.qsize() < 10:
+                    # Interim text; skipped when the CPU is falling behind.
+                    self._transcribe(speech, False)
+                    new_samples = 0
+
     def start(self):
         if self._thread and self._thread.is_alive():
             return
