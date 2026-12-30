@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 
 from detector import Detector
 from live import BACKGROUNDS, Live, background_images, build_passage, search
+from quotes import QuoteFinder
 
 load_dotenv()
 BASE = Path(__file__).parent
@@ -26,6 +27,7 @@ app = FastAPI()
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 app.mount("/backgrounds", StaticFiles(directory=BACKGROUNDS), name="backgrounds")
 detector = Detector()
+quote_finder = QuoteFinder()
 live = Live(detector)
 tasks = set()
 gemini_used = {"day": "", "count": 0}
@@ -76,11 +78,17 @@ async def handle_transcript(text: str, is_final: bool):
     if not is_final:
         return
     refs = detector.detect(text)
-    for ref in refs:
-        if passage := build_passage(ref):
+    spoken = [build_passage(ref) for ref in refs]
+    quotes = [build_passage(ref) for ref in quote_finder.find(text)]
+    for passage in quotes:
+        if passage["reference"] not in [p["reference"] for p in spoken if p]:
+            print(f"[QUOTE] {passage['reference']}")
+            await live.detected(passage, sure=False, quoted=True)  # only ever a suggestion
+    for ref, passage in zip(refs, spoken):
+        if passage:
             print(f"[VERSE] {passage['reference']}")
             await live.detected(passage, ref["sure"])
-    if not refs and extract_references and has_cue(text):
+    if not refs and not quotes and extract_references and has_cue(text):
         task = asyncio.create_task(ask_gemini(text))  # in the background, so listening never waits
         tasks.add(task)
         task.add_done_callback(tasks.discard)
@@ -97,6 +105,7 @@ async def transcript_ws(ws: WebSocket):
     if not same_origin(ws):
         return await ws.close(1008)
     await ws.accept()
+    live.listeners.add(ws)
     try:
         while True:
             data = await ws.receive_json()
@@ -105,6 +114,8 @@ async def transcript_ws(ws: WebSocket):
                 await handle_transcript(text, bool(data.get("is_final")))
     except WebSocketDisconnect:
         pass
+    finally:
+        live.listeners.discard(ws)
 
 
 # --- background images -------------------------------------------------------

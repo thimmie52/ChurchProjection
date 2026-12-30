@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from bible import get_verse  # noqa: E402
 from detector import Detector  # noqa: E402
-from live import build_passage, neighbour, search  # noqa: E402
+from live import Live, build_passage, neighbour, search  # noqa: E402
 
 
 class Clock:
@@ -89,6 +89,24 @@ class Lookup(unittest.TestCase):
         passage = build_passage({"book": "Psalms", "chapter": 119})
         self.assertGreater(len(passage["slides"]), 40)
         self.assertEqual([v["verse"] for s in passage["slides"] for v in s["verses"]], list(range(1, 177)))
+
+    def test_thirds_split_long_verses(self):
+        ref = {"book": "Esther", "chapter": 8, "verse_start": 9}
+        whole, third = build_passage(ref), build_passage(ref, third=True)
+        parts = [v["text"] for s in third["slides"] for v in s["verses"]]
+        self.assertEqual(len(whole["slides"]), 1)
+        self.assertGreater(len(parts), 2)
+        self.assertLess(max(map(len, parts)), 200)
+        self.assertEqual(" ".join(parts), whole["slides"][0]["verses"][0]["text"])
+
+    def test_position_change_keeps_the_verse(self):
+        live = Live(Detector())
+        live.act({"action": "show", "reference": "Psalm 119"})
+        for _ in range(10):
+            live.act({"action": "next"})
+        verse = live.live["slides"][live.live["index"]]["verses"][0]["verse"]
+        live.act({"action": "look", "value": {"position": "lower"}})
+        self.assertIn(verse, [v["verse"] for v in live.live["slides"][live.live["index"]]["verses"]])
 
     def test_neighbours(self):
         passage = build_passage({"book": "John", "chapter": 3, "verse_start": 36})

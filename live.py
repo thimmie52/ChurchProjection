@@ -1,5 +1,6 @@
 """What is on the projector and the operator desk, shared by every connected screen."""
 import asyncio
+import math
 import re
 import time
 from pathlib import Path
@@ -8,6 +9,8 @@ from bible import BOOKS, DISPLAY, LAST_VERSE, VERSES, find_book, get_verse
 from detector import Detector
 
 SLIDE_CHARS = 260         # verses are grouped onto a slide up to this length
+THIRD_CHARS = 150         # the same for the upper and lower third, where long verses are also split
+POSITIONS = ("full", "upper", "lower")
 AUTO_HOLD_SECONDS = 6     # in Auto, a verse stays up at least this long
 MAX_DETECTIONS = 30
 THEMES = ("black", "navy", "paper", "green")
@@ -55,15 +58,30 @@ def parse_reference(text: str) -> dict | None:
     return refs[0] if refs else None
 
 
-def build_passage(ref: dict) -> dict | None:
+def _split(verse: dict, limit: int) -> list[dict]:
+    """Cut a long verse into parts of similar length, after punctuation where possible."""
+    text, parts = verse["text"], []
+    for left in range(math.ceil(len(text) / limit), 1, -1):
+        target = len(text) / left
+        cuts = [m.end() for m in re.finditer(r"\s", text)]
+        cut = min(cuts, key=lambda c: abs(c - target) + (0 if text[c - 2] in ",;:.?!" else 30))
+        parts.append(text[:cut].strip())
+        text = text[cut:]
+    return [{**verse, "text": part} for part in [*parts, text]]
+
+
+def build_passage(ref: dict, third: bool = False) -> dict | None:
     """Look up a reference and cut it into slides."""
     scripture = get_verse(ref)
     if not scripture:
         return None
     code, chapter = find_book(ref["book"]), int(ref["chapter"])
-    slides, size = [], 0
-    for verse in scripture["verses"]:
-        if not slides or size + len(verse["text"]) > SLIDE_CHARS:
+    slides, size, limit = [], 0, THIRD_CHARS if third else SLIDE_CHARS
+    verses = scripture["verses"]
+    if third:
+        verses = [part for verse in verses for part in _split(verse, limit)]
+    for verse in verses:
+        if not slides or size + len(verse["text"]) > limit:
             slides.append({"verses": []})
             size = 0
         slides[-1]["verses"].append(verse)
@@ -72,7 +90,7 @@ def build_passage(ref: dict) -> dict | None:
         first, last = slide["verses"][0]["verse"], slide["verses"][-1]["verse"]
         slide["label"] = f"{DISPLAY[code]} {chapter}:{first}" + (f"-{last}" if last != first else "")
     return {"reference": scripture["reference"], "translation": scripture["translation"], "code": code,
-            "chapter": chapter, "slides": slides, "index": 0}
+            "chapter": chapter, "slides": slides, "index": 0, "third": third}
 
 
 def neighbour(passage: dict, step: int) -> dict | None:
@@ -119,10 +137,12 @@ class Live:
     def __init__(self, detector: Detector):
         self.detector = detector
         self.operators, self.displays = set(), set()
+        self.listeners = set()  # pages that send the transcript; they get each heard verse back
         self.preview = self.live = None
         self.queue, self.detections = [], []
         self.mode = "manual"
-        self.look = {"theme": "black", "size": 100, "numbers": True, "image": "", "dim": 45}
+        self.look = {"theme": "black", "size": 100, "numbers": True, "image": "", "dim": 45,
+                     "position": "full"}
         self.whisper = {"state": "off", "error": ""}
         self._changed_at = 0.0
         self._waiting = None  # the Auto-mode task holding the next verse
@@ -162,9 +182,20 @@ class Live:
             self._waiting.cancel()
             self._waiting = None
 
+    def _fit(self, passage):
+        """Cut the slides for the current position, staying on the same verse."""
+        third = self.look["position"] != "full"
+        if not passage or passage["third"] == third:
+            return passage
+        verse = passage["slides"][passage["index"]]["verses"][0]["verse"]
+        fitted = build_passage(parse_reference(passage["reference"]), third)
+        fitted["index"] = next(i for i, slide in enumerate(fitted["slides"])
+                               if any(v["verse"] == verse for v in slide["verses"]))
+        return fitted
+
     def _show(self, passage):
         self._cancel_waiting()
-        self.live = passage
+        self.live = passage = self._fit(passage)
         self._changed_at = time.monotonic()
         if passage:
             self.detector.set_context(passage["code"], passage["chapter"])
@@ -175,9 +206,9 @@ class Live:
         self._show(passage)
         await self.broadcast()
 
-    async def detected(self, passage, sure):
+    async def detected(self, passage, sure, quoted=False):
         """Add a detection to the operator's list, and show it if Auto mode allows."""
-        item = _summary(passage)
+        item = {**_summary(passage), "quoted": quoted}
         self.detections = [item, *(d for d in self.detections if d["reference"] != item["reference"])][:MAX_DETECTIONS]
         if self.mode == "auto" and sure and not (self.live and self.live["reference"] == item["reference"]):
             delay = AUTO_HOLD_SECONDS - (time.monotonic() - self._changed_at)
@@ -187,6 +218,9 @@ class Live:
             else:
                 self._show(passage)
         await self.broadcast()
+        await self._send(self.listeners, {"type": "scripture", "data": {
+            "reference": passage["reference"], "translation": passage["translation"],
+            "verses": [verse for slide in passage["slides"] for verse in slide["verses"]]}})
 
     def _step(self, step):
         passage = self.live or self.preview
@@ -196,7 +230,9 @@ class Live:
         if 0 <= index < len(passage["slides"]):
             moved = {**passage, "index": index}
         else:
-            moved = neighbour(passage, step)
+            moved = self._fit(neighbour(passage, step))
+            if moved and step < 0:
+                moved["index"] = len(moved["slides"]) - 1
         if not moved:
             return
         if self.live:
@@ -215,7 +251,7 @@ class Live:
                 raise ValueError(f"{reference} was not found")
 
         if action == "preview" and passage:
-            self.preview = passage
+            self.preview = self._fit(passage)
         elif action == "show":
             passage = passage or self.preview
             if not passage:
@@ -246,6 +282,9 @@ class Live:
                 self.look["theme"] = value["theme"]
             if "size" in value:
                 self.look["size"] = max(50, min(int(value["size"]), 150))
+            if value.get("position") in POSITIONS:
+                self.look["position"] = value["position"]
+                self.preview, self.live = self._fit(self.preview), self._fit(self.live)
             if value.get("image") == "" or value.get("image") in background_images():
                 self.look["image"] = value["image"]
             if "dim" in value:

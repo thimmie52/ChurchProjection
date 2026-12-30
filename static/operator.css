@@ -41,6 +41,11 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; pa
 .modes label span { display: block; padding: 7px 14px; }
 .modes input:checked + span { background: var(--ink); color: #17181a; border-radius: 4px; }
 .modes input:focus-visible + span { outline: 2px solid #8ab4f8; outline-offset: 2px; }
+.positions { border: 0; flex-wrap: wrap; background: none; }
+.positions legend { padding: 0 0 4px; }
+.positions label { flex: 1 1 auto; border: 1px solid var(--line); text-align: center; }
+.positions label + label { margin-left: -1px; }
+.positions label span { padding: 7px 6px; font-size: 13px; white-space: nowrap; }
 #notice { margin: 0; padding: 8px 16px; background: #5c3a10; color: #ffe9c7; }
 
 main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(250px, 320px) minmax(0, 1fr) minmax(220px, 270px); }
@@ -58,6 +63,7 @@ main > section + section { border-left: 1px solid var(--line); }
 .verses .pick:hover { background: var(--raise); }
 .verses .pick strong, .verses .pick span { display: block; overflow: hidden; text-overflow: ellipsis; }
 .verses .pick span { color: var(--soft); font-size: 13px; }
+.verses .pick em { font-style: normal; font-weight: 400; color: #f2b84b; }
 .verses li > button:not(.pick) { min-height: 30px; padding: 3px 8px; font-size: 13px; }
 .empty { color: var(--soft); padding: 8px 0; margin: 0; }
 
