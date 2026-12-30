@@ -4,51 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Projector</title>
-  <link rel="stylesheet" href="/static/screen.css">
-  <style>
-    html, body { margin: 0; height: 100%; background: #000; }
-    #screen { width: 100vw; height: 100vh; }
-    body:fullscreen, :fullscreen body { cursor: none; }
-    #hint {
-      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); padding: 10px 18px;
-      font: 16px system-ui, sans-serif; color: #fff; background: #333; border: 0; border-radius: 6px; cursor: pointer;
-    }
-    [data-position="lower"] + #hint { bottom: auto; top: 24px; }
-    :fullscreen #hint { display: none; }
-  </style>
+  <script type="module" crossorigin src="/static/assets/display-DzoWawb9.js"></script>
+  <link rel="modulepreload" crossorigin href="/static/assets/Screen-9rf13GMF.js">
+  <link rel="stylesheet" crossorigin href="/static/assets/Screen-ZmpqWg6l.css">
+  <link rel="stylesheet" crossorigin href="/static/assets/display-qZ9U1p42.css">
 </head>
 <body>
-  <main id="screen" class="screen" data-theme="black" aria-live="polite"></main>
-  <button id="hint">Click here or press F for full screen</button>
-  <script src="/static/screen.js"></script>
-  <script>
-    const screenEl = document.getElementById("screen");
-    const hint = document.getElementById("hint");
-
-    // If the connection drops, the last verse stays up until the server is back.
-    connect("/ws/display", (message) => drawSlide(screenEl, message.slide, message.look));
-
-    const toggleFullscreen = () => document.fullscreenElement
-      ? document.exitFullscreen()
-      : document.documentElement.requestFullscreen().catch(() => {});
-    hint.onclick = toggleFullscreen;
-    screenEl.ondblclick = toggleFullscreen;
-    addEventListener("keydown", (e) => { if (e.key.toLowerCase() === "f" && !e.ctrlKey && !e.metaKey) toggleFullscreen(); });
-
-    // The hint gets out of the way (OBS and F11 never enter "fullscreen"), and returns when the mouse moves.
-    let timer;
-    const showHint = () => {
-      hint.hidden = false;
-      clearTimeout(timer);
-      timer = setTimeout(() => { hint.hidden = true; }, 4000);
-    };
-    addEventListener("mousemove", showHint);
-    showHint();
-
-    // Keep the projector computer from going to sleep.
-    const stayAwake = () => navigator.wakeLock?.request("screen").catch(() => {});
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) stayAwake(); });
-    stayAwake();
-  </script>
+  <div id="root"></div>
 </body>
 </html>
