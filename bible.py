@@ -18,7 +18,14 @@ Gal Eph Phil Col 1Thess 2Thess 1Tim 2Tim Titus Phlm Heb Jas 1Pet 2Pet 1John 2Joh
 
 BOOKS = {n.strip().lower(): c for n, c in zip(NAMES.split(","), CODES.split())}
 DISPLAY = {c: n.strip() for n, c in zip(NAMES.split(","), CODES.split())}
-BOOKS.update({"psalm": "Ps", "songs of solomon": "Song", "revelations": "Rev"})
+BOOKS.update({"psalm": "Ps", "songs of solomon": "Song", "song of songs": "Song", "canticles": "Song",
+              "revelations": "Rev", "act": "Acts", "proverb": "Prov", "philippian": "Phil"})
+ORDINALS = {"1": ("first", "1st", "one", "i"), "2": ("second", "2nd", "two", "ii"), "3": ("third", "3rd", "three", "iii")}
+for _name, _code in list(BOOKS.items()):
+    if _name[0] in ORDINALS:  # "1 john" -> "first john", "1st john", "i john"...
+        for _word in ORDINALS[_name[0]]:
+            BOOKS[_word + _name[1:]] = _code
+DISPLAY["Ps"] = "Psalm"
 
 
 def _load(path):
@@ -47,11 +54,21 @@ def _load(path):
 
 VERSES = _load(XML_PATH)
 
+LAST_VERSE = {}  # (code, chapter) -> number of the last verse
+for _key in VERSES:
+    _c, _ch, _v = _key.split(".")
+    LAST_VERSE[_c, int(_ch)] = max(int(_v), LAST_VERSE.get((_c, int(_ch)), 0))
+
+
+def find_book(name) -> str | None:
+    """Any accepted spelling of a book name -> OSIS code."""
+    return BOOKS.get(" ".join(str(name).lower().replace(".", " ").split()))
+
 
 def get_verse(ref: dict) -> dict | None:
     """Takes {'book','chapter','verse_start','verse_end'}; returns None if not found."""
     try:
-        code = BOOKS[" ".join(str(ref["book"]).lower().split())]
+        code = BOOKS[" ".join(str(ref["book"]).lower().replace(".", " ").split())]
         chapter = int(ref["chapter"])
         start = ref.get("verse_start")
         end = ref.get("verse_end")
@@ -59,7 +76,7 @@ def get_verse(ref: dict) -> dict | None:
         start = 1 if whole else int(start)
         if end in (None, "", "None"):
             end = 200 if whole else start  # no verse given = whole chapter
-        end = int(end)
+        end = min(int(end), 200)  # no chapter is longer than Psalm 119
     except (KeyError, ValueError, TypeError):
         return None
 

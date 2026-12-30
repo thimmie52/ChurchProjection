@@ -8,10 +8,13 @@ from pydantic import BaseModel
 
 load_dotenv()
 
+MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
 
+# "one" and "two" are left out: they are in too much ordinary speech, and every match costs a request.
 CUE_PATTERN = re.compile(
-    r"\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|chapter|verse|book|bible|psalm|psalms)\b",
+    r"\b(\d+|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fourty|fifty"
+    r"|sixty|seventy|eighty|ninety|hundred|chapters?|verses?|book of|bible|psalms?)\b",
     re.IGNORECASE,
 )
 
@@ -41,11 +44,10 @@ async def extract_references(text: str) -> list[dict]:
 
     try:
         resp = await client.aio.models.generate_content(
-            model="gemini-2.5-flash",
+            model=MODEL,
             contents=text,
             config=types.GenerateContentConfig(
                 system_instruction=SYSTEM_PROMPT,
-                temperature=0,
                 response_mime_type="application/json",
                 response_schema=ExtractionResult,
             ),

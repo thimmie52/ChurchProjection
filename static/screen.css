@@ -1,0 +1,19 @@
+/* The projected slide. Used full-size on /display and as the small monitors on /operator. */
+.screen {
+  --bg: #000; --ink: #fff; --ref: #e9c46a;
+  position: relative; overflow: hidden; background: var(--bg); color: var(--ink);
+  font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+}
+.screen[data-theme="navy"]  { --bg: #0c1a33; --ink: #f6f4ec; --ref: #f0c808; }
+.screen[data-theme="paper"] { --bg: #f7f5ef; --ink: #1b1b1b; --ref: #8a2b1d; }
+.screen[data-theme="green"] { --bg: #00b140; --ink: #fff; --ref: #fff; }
+.screen[data-theme="green"] .slide { text-shadow: 0 0 .12em #000, 0 0 .04em #000; }
+.slide {
+  position: absolute; inset: 6% 7%; display: flex; flex-direction: column; justify-content: center;
+  text-align: center; line-height: 1.28; transition: opacity .25s;
+}
+.slide.out { opacity: 0; }
+.slide p { margin: 0; text-wrap: balance; overflow-wrap: break-word; }
+.slide sup { font-size: .5em; margin-right: .25em; color: var(--ref); line-height: 0; }
+.slide footer { margin-top: .7em; font-size: max(.55em, var(--ref-min)); color: var(--ref); }
+@media (prefers-reduced-motion: reduce) { .slide { transition: none; } }

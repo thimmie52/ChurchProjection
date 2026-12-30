@@ -1,47 +1,195 @@
+import asyncio
+import os
+import time
 from pathlib import Path
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse
+from urllib.parse import urlparse
 
-from bible import get_verse
-from extractor import extract_references
+from dotenv import load_dotenv
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+
+from detector import Detector
+from live import Live, build_passage, search
+
+load_dotenv()
+BASE = Path(__file__).parent
+
+# Gemini can cost money, so it only runs when USE_GEMINI=1 is set, and never more often than the daily limit.
+extract_references = has_cue = None
+if os.getenv("USE_GEMINI") == "1":
+    from extractor import extract_references, has_cue
+GEMINI_DAILY_LIMIT = int(os.getenv("GEMINI_DAILY_LIMIT", "20"))
 
 app = FastAPI()
+app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
+detector = Detector()
+live = Live(detector)
+tasks = set()
+gemini_used = {"day": "", "count": 0}
 
 
-@app.get("/", response_class=HTMLResponse)
+@app.get("/")
 def index():
-    return Path("stt/chrome_bridge.html").read_text(encoding="utf-8")
+    return RedirectResponse("/operator")
+
+
+@app.get("/operator")
+def operator_page():
+    return FileResponse(BASE / "static/operator.html")
+
+
+@app.get("/display")
+def display_page():
+    return FileResponse(BASE / "static/display.html")
+
+
+@app.get("/bridge")
+def bridge_page():
+    """The original microphone-only page."""
+    return FileResponse(BASE / "stt/chrome_bridge.html")
+
+
+@app.get("/api/search")
+def api_search(q: str = ""):
+    return search(q[:200])
+
+
+# --- transcript -> verses --------------------------------------------------
+
+async def ask_gemini(text):
+    today = time.strftime("%Y-%m-%d")
+    if gemini_used["day"] != today:
+        gemini_used.update(day=today, count=0)
+    if gemini_used["count"] >= GEMINI_DAILY_LIMIT:
+        return
+    gemini_used["count"] += 1
+    for ref in await extract_references(text):
+        if passage := build_passage(ref):
+            await live.detected(passage, sure=False)  # a guess, so the operator decides
+
+
+async def handle_transcript(text: str, is_final: bool):
+    await live.transcript(text, is_final)
+    if not is_final:
+        return
+    refs = detector.detect(text)
+    for ref in refs:
+        if passage := build_passage(ref):
+            print(f"[VERSE] {passage['reference']}")
+            await live.detected(passage, ref["sure"])
+    if not refs and extract_references and has_cue(text):
+        task = asyncio.create_task(ask_gemini(text))  # in the background, so listening never waits
+        tasks.add(task)
+        task.add_done_callback(tasks.discard)
+
+
+def same_origin(ws: WebSocket) -> bool:
+    """Stops other websites open in the browser from controlling the projector."""
+    origin = ws.headers.get("origin")
+    return origin is None or urlparse(origin).netloc == ws.headers.get("host")
 
 
 @app.websocket("/ws/transcript")
 async def transcript_ws(ws: WebSocket):
+    if not same_origin(ws):
+        return await ws.close(1008)
     await ws.accept()
-    print("[WS] Chrome connected")
     try:
         while True:
             data = await ws.receive_json()
-            text = data.get("text", "")
-            is_final = data.get("is_final", False)
-
-            if not is_final:
-                continue
-
-            print(f"[FINAL] {text}")
-            refs = await extract_references(text)
-            if not refs:
-                continue
-
-            print(f"[EXTRACTED] {refs}")
-            for ref in refs:
-                scripture = get_verse(ref)
-                if scripture is None:
-                    print(f"[SKIPPED - NOT FOUND] {ref}")
-                    continue
-
-                print(f"[VERSE] {scripture['reference']} ({scripture['translation']})")
-                for v in scripture["verses"]:
-                    print(f"  {v['verse']}. {v['text']}")
-                # Send the resolved scripture back over the WebSocket too
-                await ws.send_json({"type": "scripture", "data": scripture})
+            text = str(data.get("text", "")).strip()
+            if text:
+                await handle_transcript(text, bool(data.get("is_final")))
     except WebSocketDisconnect:
-        print("[WS] Chrome disconnected")
+        pass
+
+
+# --- Whisper: offline listening on the server computer's microphone ---------
+
+whisper_listener = None
+whisper_lock = asyncio.Lock()
+
+
+def on_whisper(loop):
+    def callback(event):
+        asyncio.run_coroutine_threadsafe(handle_transcript(event.text, event.is_final), loop)
+    return callback
+
+
+async def set_whisper(on: bool):
+    global whisper_listener
+    async with whisper_lock:
+        if on and live.whisper["state"] == "on":
+            return
+        loop = asyncio.get_running_loop()
+
+        def start():
+            global whisper_listener
+            import sounddevice
+            sounddevice.check_input_settings(samplerate=16000, channels=1)  # fail now if there is no microphone
+            if whisper_listener is None:
+                from stt.whisper_listener import WhisperListener  # heavy, so only loaded when used
+                whisper_listener = WhisperListener(on_whisper(loop), os.getenv("WHISPER_MODEL", "base.en"))
+            whisper_listener.start()
+
+        if on:
+            live.whisper = {"state": "loading", "error": ""}
+            await live.broadcast()
+            try:
+                await asyncio.to_thread(start)
+                live.whisper = {"state": "on", "error": ""}
+            except Exception as e:
+                print(f"[WHISPER ERROR] {e!r}")
+                live.whisper = {"state": "off", "error": f"Whisper could not start: {e}"}
+        else:
+            if whisper_listener:
+                await asyncio.to_thread(whisper_listener.stop)
+            live.whisper = {"state": "off", "error": ""}
+        await live.broadcast()
+
+
+# --- screens ----------------------------------------------------------------
+
+@app.websocket("/ws/display")
+async def display_ws(ws: WebSocket):
+    if not same_origin(ws):
+        return await ws.close(1008)
+    await ws.accept()
+    live.displays.add(ws)
+    try:
+        await live.broadcast()
+        while True:
+            await ws.receive_text()
+    except WebSocketDisconnect:
+        pass
+    finally:
+        live.displays.discard(ws)
+        await live.broadcast()
+
+
+@app.websocket("/ws/operator")
+async def operator_ws(ws: WebSocket):
+    if not same_origin(ws):
+        return await ws.close(1008)
+    await ws.accept()
+    live.operators.add(ws)
+    try:
+        await ws.send_json(live.operator_state())
+        while True:
+            message = await ws.receive_json()
+            try:
+                if message.get("action") == "whisper":
+                    task = asyncio.create_task(set_whisper(bool(message.get("value"))))
+                    tasks.add(task)
+                    task.add_done_callback(tasks.discard)
+                    continue
+                live.act(message)
+            except (ValueError, TypeError, AttributeError) as e:
+                await ws.send_json({"type": "error", "message": str(e)})
+                continue
+            await live.broadcast()
+    except WebSocketDisconnect:
+        pass
+    finally:
+        live.operators.discard(ws)
