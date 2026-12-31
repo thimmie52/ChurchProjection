@@ -1,5 +1,6 @@
 """Run with: python -m unittest discover tests"""
 import asyncio
+import json
 import sys
 import tempfile
 import unittest
@@ -125,6 +126,18 @@ class Desk(unittest.TestCase):
         self.library.delete("themes", theme)
         self.live.check_themes()
         self.assertIn(self.live.looks["song"]["theme"], self.library.themes)
+
+    def test_transparent_theme_is_added_once(self):
+        saved = json.loads(self.path.read_text())
+        del saved["version"], saved["themes"]["transparent"]
+        for theme in saved["themes"].values():
+            del theme["transparent"]
+        self.path.write_text(json.dumps(saved))
+        library = Library(self.path)
+        self.assertTrue(library.themes["transparent"]["transparent"])
+        self.assertFalse(library.themes["black"]["transparent"])
+        library.delete("themes", "transparent")
+        self.assertNotIn("transparent", Library(self.path).themes)
 
     def test_damaged_file_is_kept(self):
         self.path.write_text("{oops")

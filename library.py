@@ -47,6 +47,7 @@ class Theme(BaseModel):
     ink: Colour = "#ffffff"
     accent: Colour = "#e9c46a"
     strip: Colour | Literal[""] = ""  # behind the text in the upper or lower third
+    transparent: bool = False         # nothing behind the text, for vMix or OBS
     media: File = ""                  # image or looping video
     dim: int = Field(45, ge=0, le=85)
     font: Literal["serif", "georgia", "sans", "rounded", "condensed"] = "serif"
@@ -64,7 +65,9 @@ STARTER_THEMES = {
     "navy": Theme(title="Navy", background="#0c1a33", ink="#f6f4ec", accent="#f0c808"),
     "paper": Theme(title="Paper", background="#f7f5ef", ink="#1b1b1b", accent="#8a2b1d", shadow=False),
     "green": Theme(title="Green screen (OBS)", background="#00b140", accent="#e9c46a", strip="#111111"),
+    "transparent": Theme(title="Transparent (vMix, OBS)", transparent=True, dim=60),
 }
+VERSION = 2  # 2 added the transparent theme
 
 
 class Library:
@@ -80,13 +83,17 @@ class Library:
         self.songs = saved.get("songs", {})
         self.decks = saved.get("decks", {})
         self.videos = saved.get("videos", {})
-        self.themes = saved.get("themes") or {k: t.model_dump() for k, t in STARTER_THEMES.items()}
+        self.themes = {k: Theme(**t).model_dump() for k, t in saved.get("themes", {}).items()}
+        if not self.themes:
+            self.themes = {k: t.model_dump() for k, t in STARTER_THEMES.items()}
+        elif saved.get("version", 1) < 2:
+            self.themes.setdefault("transparent", STARTER_THEMES["transparent"].model_dump())
         self.desk = saved.get("desk", {})  # the queue and settings, so a restart keeps them
 
     def write(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_suffix(".tmp")
-        temporary.write_text(json.dumps({"songs": self.songs, "decks": self.decks, "videos": self.videos,
+        temporary.write_text(json.dumps({"version": VERSION, "songs": self.songs, "decks": self.decks, "videos": self.videos,
                                          "themes": self.themes,
                                          "desk": self.desk}, ensure_ascii=False, indent=1), encoding="utf-8")
         temporary.replace(self.path)

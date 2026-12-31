@@ -5,6 +5,9 @@ import { Screen } from "./Screen";
 import { connect } from "./socket";
 import type { DisplayState } from "./types";
 
+// vMix and OBS load /overlay. There, a transparent theme lets the camera or video show through.
+const overlay = location.pathname === "/overlay";
+
 const toggleFullscreen = () => document.fullscreenElement
   ? document.exitFullscreen()
   : document.documentElement.requestFullscreen().catch(() => {});
@@ -18,6 +21,9 @@ function Display() {
 
   // If the connection drops, the last slide stays up until the server is back.
   useEffect(() => { send.current = connect("/ws/display", setState); }, []);
+
+  const seeThrough = overlay && Boolean(state?.theme.transparent);
+  useEffect(() => { document.documentElement.classList.toggle("see-through", seeThrough); }, [seeThrough]);
 
   useEffect(() => {
     let timer: number;
@@ -56,10 +62,10 @@ function Display() {
     <>
       <Screen slide={state.slide} theme={state.theme} position={state.position} playback={state.playback} loopVideo={state.loop_video}
               sound onEnded={(run) => send.current({ ended: run })} onMuted={() => setNeedsClick(true)} />
-      <div className={state.position === "lower" ? "hints top" : "hints"}>
+      {!overlay && <div className={state.position === "lower" ? "hints top" : "hints"}>
         {needsClick && state.slide?.video && <button>Click for sound</button>}
         {hint && !fullscreen && <button onClick={toggleFullscreen}>Click here or press F for full screen</button>}
-      </div>
+      </div>}
     </>
   );
 }

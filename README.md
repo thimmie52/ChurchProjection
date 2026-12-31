@@ -37,6 +37,21 @@ video in OBS, use the green screen theme and key out the green.
 In **Manual**, heard verses wait in the "Heard" list. In **Auto**, a reference with a clear chapter and verse goes
 straight to the projector, and each verse stays up for at least 6 seconds.
 
+## vMix or OBS
+vMix loads the page `/overlay`. It shows the same as the projector, but the **Transparent** theme really is transparent, so
+text sits over a camera or video.
+
+1. Start the app so other computers can see it: `uvicorn main:app --host 0.0.0.0`. If Windows asks, allow Python on
+   **private** networks.
+2. Find this computer's address with `ipconfig` (the IPv4 address, for example 192.168.1.20).
+3. In vMix: Add Input, Web Browser, `http://192.168.1.20:8000/overlay`, 1920 x 1080. Put it on an Overlay channel.
+4. On the operator page, set Songs or Bible to the **Transparent** theme and **Lower third**.
+
+A normal projector window (`/display`) shows the Transparent theme on black.
+
+Other computers can only view. The operator page works on the computer running the app, unless `ALLOW_REMOTE_OPERATOR=1` is
+set. There is no password, so only set that on a private network.
+
 ## Where things are saved
 Songs, slides, videos, themes and the programme are in the `data` folder, and backgrounds are in `backgrounds`, on the
 computer running the server. Neither is committed to git, so **back them up yourself** by copying both folders.
@@ -60,6 +75,7 @@ If a book name keeps being misheard, add what the transcript shows to `MISHEARD`
 | `GEMINI_API_KEY` | | Needed when `USE_GEMINI=1` |
 | `GEMINI_DAILY_LIMIT` | `20` | Most Gemini requests per day, counted since the server started |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | |
+| `ALLOW_REMOTE_OPERATOR` | off | `1` lets other computers on the network control the projector |
 | `WHISPER_MODEL` | `base.en` | Larger models are more accurate and slower |
 
 ## Changing the front end

@@ -29,10 +29,10 @@ export function Screen({ slide, theme, position, playback, loopVideo, sound, onE
   const [broken, setBroken] = useState("");
 
   const full = position === "full";
-  const media = theme.media && theme.media !== broken ? theme.media : "";
+  const media = !theme.transparent && theme.media && theme.media !== broken ? theme.media : "";
   const hasText = Boolean(slide && (slide.verses || slide.text || slide.heading));
   const style = {
-    "--bg": theme.background, "--ink": theme.ink, "--ref": theme.accent, "--dim": theme.dim / 100,
+    "--bg": theme.transparent ? "transparent" : theme.background, "--ink": theme.ink, "--ref": theme.accent, "--dim": theme.dim / 100,
     "--font": FONTS[theme.font][1], "--align": theme.align,
   } as CSSProperties;
 
@@ -61,15 +61,15 @@ export function Screen({ slide, theme, position, playback, loopVideo, sound, onE
     return () => observer.disconnect();
   }, [slide, full, theme]);
 
-  const classes = ["screen", position, theme.bold && "bold", theme.uppercase && "uppercase", theme.shadow && "shadow"];
+  const classes = ["screen", position, theme.bold && "bold", theme.uppercase && "uppercase", theme.shadow && "shadow", theme.transparent && "transparent"];
   return (
     <div ref={screen} className={classes.filter(Boolean).join(" ")} style={style}>
       {media && (isVideo(media)
         ? <video key={media} className="backdrop" src={`/media/backgrounds/${media}`} autoPlay muted loop playsInline onError={() => setBroken(media)} />
         : <img key={media} className="backdrop" src={`/media/backgrounds/${media}`} alt="" onError={() => setBroken(media)} />)}
-      {media && full && <div className="shade" />}
-      {!full && hasText && (media
-        ? <div className="strip" style={{ background: "#000", opacity: "var(--dim)" }} />
+      {full && (media || (theme.transparent && hasText)) && <div className="shade" />}
+      {!full && hasText && (media || theme.transparent
+        ? <div className="strip" style={{ background: theme.strip || "#000", opacity: "var(--dim)" }} />
         : theme.strip && <div className="strip" style={{ background: theme.strip }} />)}
       {slide?.image && <img className="picture" src={`/media/slides/${slide.image}`} alt={slide.heading || ""} />}
       {slide?.video && (

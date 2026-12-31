@@ -25,6 +25,7 @@ export interface Theme {
   ink: string;
   accent: string;
   strip: string;
+  transparent: boolean;
   media: string;
   dim: number;
   font: "serif" | "georgia" | "sans" | "rounded" | "condensed";

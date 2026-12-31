@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+import ipaddress
 import os
 import time
 import uuid
@@ -9,7 +10,7 @@ from urllib.parse import urlparse
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
@@ -43,7 +44,36 @@ async def lifespan(_):
     loop.cancel()
 
 
+class ViewOnly:
+    """Other computers may show the projector page, but only this one may control it."""
+
+    PAGES = ("/display", "/overlay", "/ws/display")
+    FILES = ("/static/", "/media/")
+
+    def __init__(self, app):
+        self.app = app
+        self.remote_operator = os.getenv("ALLOW_REMOTE_OPERATOR") == "1"
+
+    @staticmethod
+    def is_this_computer(scope) -> bool:
+        try:
+            address = ipaddress.ip_address(scope["client"][0])
+        except (TypeError, ValueError):
+            return False
+        return (getattr(address, "ipv4_mapped", None) or address).is_loopback
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] not in ("http", "websocket") or self.remote_operator or self.is_this_computer(scope) \
+                or scope["path"] in self.PAGES or scope["path"].startswith(self.FILES):
+            return await self.app(scope, receive, send)
+        if scope["type"] == "websocket":
+            return await send({"type": "websocket.close", "code": 1008})
+        await PlainTextResponse("Open the operator page on the computer that runs the app, at http://localhost:8000/operator",
+                                403)(scope, receive, send)
+
+
 app = FastAPI(lifespan=lifespan)
+app.add_middleware(ViewOnly)
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")  # built from frontend/
 app.mount("/media/backgrounds", StaticFiles(directory=BACKGROUNDS), name="backgrounds")
 app.mount("/media/slides", StaticFiles(directory=SLIDE_IMAGES), name="slides")
@@ -61,6 +91,7 @@ def operator_page():
 
 
 @app.get("/display")
+@app.get("/overlay")  # the same page for vMix or OBS: transparent themes really are transparent, and no hints
 def display_page():
     return FileResponse(BASE / "static/display.html")
 

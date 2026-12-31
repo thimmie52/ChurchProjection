@@ -69,6 +69,8 @@ li.empty, p.empty { color: var(--soft); padding: 8px 0; border: 0; }
 .monitors { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .monitor { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .monitor .screen, .deck .screen, .sample .screen { width: 100%; aspect-ratio: 16 / 9; outline: 2px solid var(--line); }
+/* Transparent shows as a checkerboard here, as in image editors. */
+.screen.transparent { background: repeating-conic-gradient(#6b6f74 0 25%, #55595e 0 50%) 0 0 / 24px 24px; }
 .monitor.preview.on .screen { outline-color: var(--preview); }
 .monitor.live.on .screen { outline-color: var(--live); }
 .monitor.preview.on h2 { color: var(--preview); }

@@ -195,7 +195,7 @@ export function VideoEditor({ setDirty }: EditorProps) {
 // --- themes --------------------------------------------------------------------------------
 
 const NEW_THEME: Omit<Theme, "id"> = {
-  title: "", background: "#10243f", ink: "#ffffff", accent: "#f3d27c", strip: "", media: "", dim: 45, font: "serif", size: 100,
+  title: "", background: "#10243f", ink: "#ffffff", accent: "#f3d27c", strip: "", transparent: false, media: "", dim: 45, font: "serif", size: 100,
   align: "center", bold: false, uppercase: false, shadow: true, numbers: true,
 };
 const SAMPLES: Record<string, Slide> = {
@@ -220,7 +220,7 @@ export function ThemeEditor({ setDirty }: EditorProps) {
   const colour = (label: string, name: "background" | "ink" | "accent" | "strip") => (
     <label className="colour"><input type="color" value={draft![name] || "#111111"} onChange={(e) => change({ [name]: e.target.value })} />{label}</label>
   );
-  const check = (label: string, name: "bold" | "uppercase" | "shadow" | "numbers") => (
+  const check = (label: string, name: "bold" | "uppercase" | "shadow" | "numbers" | "transparent") => (
     <label className="check"><input type="checkbox" checked={draft![name]} onChange={(e) => change({ [name]: e.target.checked })} />{label}</label>
   );
 
@@ -265,11 +265,12 @@ export function ThemeEditor({ setDirty }: EditorProps) {
             <fieldset>
               <legend>Background</legend>
               <div className="row">
-                {colour("Colour", "background")}
+                {check("Transparent, for vMix or OBS", "transparent")}
+                {!draft.transparent && colour("Colour", "background")}
                 <label className="check"><input type="checkbox" checked={Boolean(draft.strip)} onChange={(e) => change({ strip: e.target.checked ? "#111111" : "" })} />Strip in thirds</label>
                 {draft.strip && colour("Strip", "strip")}
               </div>
-              <div className="bar"><span>Image or looping video</span>
+              {!draft.transparent && <><div className="bar"><span>Image or looping video</span>
                 <UploadButton folder="backgrounds" accept={`${IMAGES},${VIDEOS}`} label="Add file" multiple onDone={(files) => change({ media: files[0].name })} /></div>
               <div className="backgrounds">
                 <button aria-pressed={!draft.media} onClick={() => change({ media: "" })}>None</button>
@@ -278,9 +279,9 @@ export function ThemeEditor({ setDirty }: EditorProps) {
                     {isVideo(file) ? <><video src={`/media/backgrounds/${file}#t=0.5`} muted preload="metadata" /><span>Video</span></> : <img src={`/media/backgrounds/${file}`} alt="" loading="lazy" />}
                   </button>
                 ))}
-              </div>
-              {draft.media && <>
-                <label>Darken<input type="range" min={0} max={85} step={5} value={draft.dim} onChange={(e) => change({ dim: Number(e.target.value) })} /></label>
+              </div></>}
+              {(draft.media || draft.transparent) && <label>Darken behind text<input type="range" min={0} max={85} step={5} value={draft.dim} onChange={(e) => change({ dim: Number(e.target.value) })} /></label>}
+              {draft.media && !draft.transparent && <>
                 <button className="quiet" onClick={async () => {
                   if (!confirm("Delete this file from the app? Themes that use it go back to their colour.")) return;
                   try {
