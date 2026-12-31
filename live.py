@@ -1,164 +1,71 @@
 """What is on the projector and the operator desk, shared by every connected screen."""
 import asyncio
-import math
-import re
 import time
 from pathlib import Path
 
-from bible import BOOKS, DISPLAY, LAST_VERSE, VERSES, find_book, get_verse
 from detector import Detector
+from library import DATA, Library, build_deck, build_song, build_video
+from passages import build_passage, neighbour, parse_reference, summary
 
-SLIDE_CHARS = 260         # verses are grouped onto a slide up to this length
-THIRD_CHARS = 150         # the same for the upper and lower third, where long verses are also split
-POSITIONS = ("full", "upper", "lower")
 AUTO_HOLD_SECONDS = 6     # in Auto, a verse stays up at least this long
 MAX_DETECTIONS = 30
-THEMES = ("black", "navy", "paper", "green")
-BACKGROUNDS = Path(__file__).parent / "backgrounds"  # uploaded images
-BACKGROUNDS.mkdir(exist_ok=True)
-
-ABBREVIATIONS = {
-    "jn": "John", "jhn": "John", "mt": "Matt", "mk": "Mark", "mrk": "Mark", "lk": "Luke", "gn": "Gen", "ex": "Exod",
-    "dt": "Deut", "jdg": "Judg", "pr": "Prov", "is": "Isa", "php": "Phil", "phm": "Phlm", "jm": "Jas", "rm": "Rom",
-    "sos": "Song", "1 sm": "1Sam", "2 sm": "2Sam", "1 jn": "1John", "2 jn": "2John", "3 jn": "3John",
-}
-TYPED = re.compile(r"((?:[123]\s*)?[a-z][a-z .]*?)\.?\s*(\d+)(?:\s*[:.,v ]\s*(\d+)(?:\s*[-–—]\s*(\d+))?)?")
+KINDS = ("scripture", "song", "deck", "video")
+POSITIONS = ("full", "upper", "lower")
+LOOP_SCOPES = ("item", "queue")
+BACKGROUNDS = Path(__file__).parent / "backgrounds"  # uploaded images and videos for themes
+SLIDE_IMAGES = DATA / "slides"                       # uploaded images for slides
+VIDEOS = DATA / "videos"                             # uploaded videos to play as part of the programme
+for _folder in (BACKGROUNDS, SLIDE_IMAGES, VIDEOS):
+    _folder.mkdir(parents=True, exist_ok=True)
 
 
-def _plain(text):
-    return " ".join(re.findall(r"[a-z]+", text.lower().replace("'", "").replace("’", "")))
-
-
-SEARCH_TEXT = [(key, f" {_plain(text)} ") for key, text in VERSES.items() if key.split(".")[0] in DISPLAY]
-
-
-def _typed_book(name):
-    name = " ".join(re.sub(r"^([123])\s*", r"\1 ", name.replace(".", " ")).split())
-    if code := find_book(name) or ABBREVIATIONS.get(name):
-        return code
-    compact = name.replace(" ", "")
-    for code in DISPLAY:
-        if code.lower() == compact:
-            return code
-    return next((c for n, c in BOOKS.items() if n.startswith(name)), None)
-
-
-def parse_reference(text: str) -> dict | None:
-    """Typed references: "john 3:16", "1cor 13 4-7", "ps 23", or written the way they are spoken."""
-    text = " ".join(text.lower().split())
-    if (m := TYPED.fullmatch(text)) and (code := _typed_book(m[1])):
-        chapter, start, end = (int(n) if n else None for n in m.groups()[1:])
-        if start is None and (code, 2) not in LAST_VERSE and chapter > 1:
-            chapter, start = 1, chapter  # "jude 3"
-        if (code, chapter) in LAST_VERSE:
-            return {"book": DISPLAY[code], "chapter": chapter, "verse_start": start, "verse_end": end}
-    if code := find_book(text):
-        return {"book": DISPLAY[code], "chapter": 1}
-    refs = Detector().detect(text)
-    return refs[0] if refs else None
-
-
-def _split(verse: dict, limit: int) -> list[dict]:
-    """Cut a long verse into parts of similar length, after punctuation where possible."""
-    text, parts = verse["text"], []
-    for left in range(math.ceil(len(text) / limit), 1, -1):
-        target = len(text) / left
-        cuts = [m.end() for m in re.finditer(r"\s", text)]
-        cut = min(cuts, key=lambda c: abs(c - target) + (0 if text[c - 2] in ",;:.?!" else 30))
-        parts.append(text[:cut].strip())
-        text = text[cut:]
-    return [{**verse, "text": part} for part in [*parts, text]]
-
-
-def build_passage(ref: dict, third: bool = False) -> dict | None:
-    """Look up a reference and cut it into slides."""
-    scripture = get_verse(ref)
-    if not scripture:
-        return None
-    code, chapter = find_book(ref["book"]), int(ref["chapter"])
-    slides, size, limit = [], 0, THIRD_CHARS if third else SLIDE_CHARS
-    verses = scripture["verses"]
-    if third:
-        verses = [part for verse in verses for part in _split(verse, limit)]
-    for verse in verses:
-        if not slides or size + len(verse["text"]) > limit:
-            slides.append({"verses": []})
-            size = 0
-        slides[-1]["verses"].append(verse)
-        size += len(verse["text"])
-    for slide in slides:
-        first, last = slide["verses"][0]["verse"], slide["verses"][-1]["verse"]
-        slide["label"] = f"{DISPLAY[code]} {chapter}:{first}" + (f"-{last}" if last != first else "")
-    return {"reference": scripture["reference"], "translation": scripture["translation"], "code": code,
-            "chapter": chapter, "slides": slides, "index": 0, "third": third}
-
-
-def neighbour(passage: dict, step: int) -> dict | None:
-    """The verse just after (or before) a passage, crossing into the next chapter if needed."""
-    code, chapter = passage["code"], passage["chapter"]
-    if step > 0:
-        verse = passage["slides"][-1]["verses"][-1]["verse"] + 1
-        if verse > LAST_VERSE[code, chapter]:
-            chapter, verse = chapter + 1, 1
-    else:
-        verse = passage["slides"][0]["verses"][0]["verse"] - 1
-        if verse < 1:
-            chapter -= 1
-            verse = LAST_VERSE.get((code, chapter), 0)
-    return build_passage({"book": DISPLAY[code], "chapter": chapter, "verse_start": verse})
-
-
-def search(query: str, limit: int = 25) -> dict:
-    """A reference if the query is one, otherwise verses containing those words in that order."""
-    if (ref := parse_reference(query)) and (passage := build_passage(ref)):
-        return {"kind": "reference", "results": [_summary(passage)]}
-    words, results = _plain(query), []
-    if len(words) >= 3:
-        for key, text in SEARCH_TEXT:
-            if f" {words}" in text:
-                code, chapter, verse = key.split(".")
-                results.append({"reference": f"{DISPLAY[code]} {chapter}:{verse}", "text": VERSES[key]})
-                if len(results) == limit:
-                    break
-    return {"kind": "text", "results": results}
-
-
-def _summary(passage):
-    return {"reference": passage["reference"], "text": passage["slides"][0]["verses"][0]["text"]}
-
-
-def background_images() -> list[str]:
-    """File names of the uploaded backgrounds, newest first."""
-    files = [f for f in BACKGROUNDS.iterdir() if f.suffix in (".jpg", ".png", ".webp")]
+def background_files() -> list[str]:
+    """Uploaded backgrounds, newest first."""
+    files = [f for f in BACKGROUNDS.iterdir() if f.suffix in (".jpg", ".png", ".webp", ".mp4", ".webm")]
     return [f.name for f in sorted(files, key=lambda f: f.stat().st_mtime, reverse=True)]
 
 
 class Live:
-    def __init__(self, detector: Detector):
-        self.detector = detector
+    def __init__(self, detector: Detector, library: Library):
+        self.detector, self.library = detector, library
         self.operators, self.displays = set(), set()
         self.listeners = set()  # pages that send the transcript; they get each heard verse back
         self.preview = self.live = None
-        self.queue, self.detections = [], []
+        self.playback = {"run": 0, "paused": False}  # "run" goes up when a video starts from the beginning
+        self.last_kind = "scripture"  # whose background stays up after Clear
+        self.detections = []
         self.mode = "manual"
-        self.look = {"theme": "black", "size": 100, "numbers": True, "image": "", "dim": 45,
-                     "position": "full"}
         self.whisper = {"state": "off", "error": ""}
         self._changed_at = 0.0
         self._waiting = None  # the Auto-mode task holding the next verse
 
+        desk = library.desk
+        self.queue = desk.get("queue", [])
+        self.loop = {"on": False, "seconds": 10, "scope": "item", **desk.get("loop", {})}
+        self.loop["on"] = False  # never starts moving by itself after a restart
+        self.looks = {kind: {"theme": "", "position": "full", **desk.get("looks", {}).get(kind, {})} for kind in KINDS}
+        self.check_themes()
+
+    def remember(self):
+        desk = {"queue": self.queue, "loop": self.loop, "looks": self.looks}
+        if desk != self.library.desk:
+            self.library.desk = {"queue": list(self.queue), "loop": dict(self.loop),
+                                 "looks": {k: dict(v) for k, v in self.looks.items()}}
+            self.library.write()
+
     # --- sending -------------------------------------------------------
 
     def display_state(self):
-        slide = None
-        if self.live:
-            slide = {**self.live["slides"][self.live["index"]], "translation": self.live["translation"]}
-        return {"type": "display", "slide": slide, "look": self.look}
+        look = self.looks[self.live["kind"] if self.live else self.last_kind]
+        return {"type": "display", "slide": self.live and self.live["slides"][self.live["index"]],
+                "theme": self.library.themes[look["theme"]], "position": look["position"], "playback": self.playback,
+                "loop_video": self.loop["on"] and self.loop["scope"] == "item"}
 
     def operator_state(self):
         return {"type": "state", "preview": self.preview, "live": self.live, "queue": self.queue,
-                "detections": self.detections, "mode": self.mode, "look": self.look, "whisper": self.whisper,
-                "displays": len(self.displays), "images": background_images()}
+                "detections": self.detections, "mode": self.mode, "looks": self.looks, "loop": self.loop,
+                "whisper": self.whisper, "displays": len(self.displays), "backgrounds": background_files(),
+                "last_kind": self.last_kind, "playback": self.playback}
 
     async def _send(self, group, message):
         async def one(ws):
@@ -172,33 +79,74 @@ class Live:
         await asyncio.gather(self._send(self.displays, self.display_state()),
                              self._send(self.operators, self.operator_state()))
 
+    async def library_changed(self):
+        """After an edit: refresh what is in preview, and drop what no longer exists."""
+        self.check_themes()
+        self.queue = [summary(item) for q in self.queue if (item := self.build(q["key"]))]
+        if self.preview:
+            index, self.preview = self.preview["index"], self.build(self.preview["key"])
+            if self.preview:
+                self.preview["index"] = min(index, len(self.preview["slides"]) - 1)
+        self.remember()
+        await self._send(self.operators, self.library.message())
+        await self.broadcast()
+
     async def transcript(self, text, is_final):
         await self._send(self.operators, {"type": "transcript", "text": text, "is_final": is_final})
 
     # --- changing what is live -----------------------------------------
+
+    def check_themes(self):
+        for look in self.looks.values():
+            if look["theme"] not in self.library.themes:
+                look["theme"] = next(iter(self.library.themes))
+
+    def build(self, key: str) -> dict | None:
+        """Anything that can be shown, from its key: "scripture:John 3:16", "song:<id>" or "deck:<id>"."""
+        kind, _, name = key.partition(":")
+        if kind not in KINDS:
+            return None
+        third = self.looks[kind]["position"] != "full"
+        if kind == "scripture":
+            ref = parse_reference(name)
+            return ref and build_passage(ref, third)
+        if kind == "song":
+            song = self.library.songs.get(name)
+            return song and build_song(name, song, third)
+        if kind == "video":
+            video = self.library.videos.get(name)
+            return video and build_video(name, video, third)
+        deck = self.library.decks.get(name)
+        return deck and build_deck(name, deck, third)
+
+    def _fit(self, item):
+        """Cut the slides for the current position, staying on the same verse or section."""
+        if not item or item["third"] == (self.looks[item["kind"]]["position"] != "full"):
+            return item
+        fitted = self.build(item["key"])
+        if not fitted:
+            return item
+        at = item["slides"][item["index"]]["at"]
+        fitted["index"] = next((i for i, s in enumerate(fitted["slides"]) if s["at"] == at
+                                or any(v["verse"] == at for v in s.get("verses", ()))), 0)
+        return fitted
 
     def _cancel_waiting(self):
         if self._waiting:
             self._waiting.cancel()
             self._waiting = None
 
-    def _fit(self, passage):
-        """Cut the slides for the current position, staying on the same verse."""
-        third = self.look["position"] != "full"
-        if not passage or passage["third"] == third:
-            return passage
-        verse = passage["slides"][passage["index"]]["verses"][0]["verse"]
-        fitted = build_passage(parse_reference(passage["reference"]), third)
-        fitted["index"] = next(i for i, slide in enumerate(fitted["slides"])
-                               if any(v["verse"] == verse for v in slide["verses"]))
-        return fitted
-
-    def _show(self, passage):
+    def _show(self, item):
         self._cancel_waiting()
-        self.live = passage = self._fit(passage)
+        self.live = item = self._fit(item)
         self._changed_at = time.monotonic()
-        if passage:
-            self.detector.set_context(passage["code"], passage["chapter"])
+        if item:
+            if item["kind"] == "video":
+                self.playback = {"run": self.playback["run"] + 1, "paused": False}
+            else:
+                self.last_kind = item["kind"]
+            if item["kind"] == "scripture":
+                self.detector.set_context(item["code"], item["chapter"])
 
     async def _show_later(self, passage, delay):
         await asyncio.sleep(delay)
@@ -208,9 +156,9 @@ class Live:
 
     async def detected(self, passage, sure, quoted=False):
         """Add a detection to the operator's list, and show it if Auto mode allows."""
-        item = {**_summary(passage), "quoted": quoted}
-        self.detections = [item, *(d for d in self.detections if d["reference"] != item["reference"])][:MAX_DETECTIONS]
-        if self.mode == "auto" and sure and not (self.live and self.live["reference"] == item["reference"]):
+        item = {**summary(passage), "quoted": quoted}
+        self.detections = [item, *(d for d in self.detections if d["key"] != item["key"])][:MAX_DETECTIONS]
+        if self.mode == "auto" and sure and not (self.live and self.live["key"] == item["key"]):
             delay = AUTO_HOLD_SECONDS - (time.monotonic() - self._changed_at)
             if self.live and delay > 0:
                 self._cancel_waiting()
@@ -219,20 +167,22 @@ class Live:
                 self._show(passage)
         await self.broadcast()
         await self._send(self.listeners, {"type": "scripture", "data": {
-            "reference": passage["reference"], "translation": passage["translation"],
+            "reference": passage["title"], "translation": passage["translation"],
             "verses": [verse for slide in passage["slides"] for verse in slide["verses"]]}})
 
     def _step(self, step):
-        passage = self.live or self.preview
-        if not passage:
+        item = self.live or self.preview
+        if not item:
             return
-        index = passage["index"] + step
-        if 0 <= index < len(passage["slides"]):
-            moved = {**passage, "index": index}
-        else:
-            moved = self._fit(neighbour(passage, step))
+        index = item["index"] + step
+        if 0 <= index < len(item["slides"]):
+            moved = {**item, "index": index}
+        elif item["kind"] == "scripture":  # carry on reading into the next verse
+            moved = self._fit(neighbour(item, step))
             if moved and step < 0:
                 moved["index"] = len(moved["slides"]) - 1
+        else:
+            return
         if not moved:
             return
         if self.live:
@@ -240,54 +190,104 @@ class Live:
         else:
             self.preview = moved
 
+    # --- looping --------------------------------------------------------
+
+    def loop_step(self) -> bool:
+        """Move a loop on by one slide, starting again at the end. Returns whether anything changed."""
+        if not self.loop["on"] or not self.live or self._waiting:
+            return False
+        if self.live["index"] + 1 < len(self.live["slides"]):
+            self._show({**self.live, "index": self.live["index"] + 1})
+            return True
+        following = None
+        if self.loop["scope"] == "queue":
+            keys = [q["key"] for q in self.queue]
+            at = keys.index(self.live["key"]) + 1 if self.live["key"] in keys else 0
+            following = next((item for key in keys[at:] + keys[:at] if (item := self.build(key))), None)
+        if following is None:
+            following = {**self.live, "index": 0}
+        if following["key"] == self.live["key"] and len(following["slides"]) == 1 and following["kind"] != "video":
+            return False
+        self._show(following)
+        return True
+
+    async def video_ended(self, run):
+        """A projector finished a video: in a queue loop, that is the time to move on."""
+        if self.live and self.live["kind"] == "video" and run == self.playback["run"] and self.loop_step():
+            await self.broadcast()
+
+    async def run_loop(self):
+        while True:
+            await asyncio.sleep(0.2)
+            if self.live and self.live["kind"] == "video":
+                continue  # videos play to the end
+            if self.loop["on"] and time.monotonic() - self._changed_at >= self.loop["seconds"] and self.loop_step():
+                await self.broadcast()
+
+    # --- operator commands ----------------------------------------------
+
     def act(self, message: dict):
         """Apply one operator command. Raises ValueError with a message for the operator."""
-        action, reference = message.get("action"), str(message.get("reference", ""))
-        passage = None
-        if reference:
-            ref = parse_reference(reference)
-            passage = ref and build_passage(ref)
-            if not passage:
-                raise ValueError(f"{reference} was not found")
+        action, key, value = message.get("action"), str(message.get("key", "")), message.get("value")
+        item = None
+        if key and action in ("preview", "show", "queue"):
+            item = self.build(key)
+            if not item:
+                raise ValueError("That could not be opened. It may be empty or deleted.")
 
-        if action == "preview" and passage:
-            self.preview = self._fit(passage)
+        if action == "preview" and item:
+            self.preview = item
         elif action == "show":
-            passage = passage or self.preview
-            if not passage:
+            item = item or self.preview
+            if not item:
                 raise ValueError("Nothing in preview to show")
-            self._show({**passage})
+            self._show({**item})
         elif action in ("next", "previous"):
             self._step(1 if action == "next" else -1)
         elif action == "clear":
             self._show(None)
-        elif action == "slide" and self.preview:
-            index = int(message.get("index", 0))
-            self.preview = {**self.preview, "index": max(0, min(index, len(self.preview["slides"]) - 1))}
-        elif action == "queue" and passage:
-            if all(q["reference"] != passage["reference"] for q in self.queue):
-                self.queue.append(_summary(passage))
+        elif action in ("preview_slide", "live_slide"):
+            shown = self.preview if action == "preview_slide" else self.live
+            if shown:
+                moved = {**shown, "index": max(0, min(int(value), len(shown["slides"]) - 1))}
+                if action == "live_slide":
+                    self._show(moved)
+                else:
+                    self.preview = moved
+        elif action == "pause":
+            self.playback = {**self.playback, "paused": bool(value)}
+        elif action == "restart" and self.live and self.live["kind"] == "video":
+            self.playback = {"run": self.playback["run"] + 1, "paused": False}
+        elif action == "queue" and item:
+            if all(q["key"] != item["key"] for q in self.queue):
+                self.queue.append(summary(item))
         elif action == "unqueue":
-            self.queue = [q for q in self.queue if q["reference"] != reference]
+            self.queue = [q for q in self.queue if q["key"] != key]
+        elif action == "move_queue":
+            at = next((i for i, q in enumerate(self.queue) if q["key"] == key), None)
+            to = None if at is None else at + (1 if int(value) > 0 else -1)
+            if to is not None and 0 <= to < len(self.queue):
+                self.queue[at], self.queue[to] = self.queue[to], self.queue[at]
         elif action == "clear_queue":
             self.queue = []
         elif action == "clear_detections":
             self.detections = []
-        elif action == "mode" and message.get("value") in ("manual", "auto"):
-            self.mode = message["value"]
+        elif action == "mode" and value in ("manual", "auto"):
+            self.mode = value
             self._cancel_waiting()
-        elif action == "look":
-            value = message.get("value") or {}
-            if value.get("theme") in THEMES:
-                self.look["theme"] = value["theme"]
-            if "size" in value:
-                self.look["size"] = max(50, min(int(value["size"]), 150))
+        elif action == "loop":
+            if "seconds" in value:
+                self.loop["seconds"] = max(2, min(int(value["seconds"]), 600))
+            if value.get("scope") in LOOP_SCOPES:
+                self.loop["scope"] = value["scope"]
+            if "on" in value:
+                self.loop["on"] = bool(value["on"])
+                self._changed_at = time.monotonic()  # the current slide gets its full time
+        elif action == "look" and message.get("kind") in KINDS:
+            look = self.looks[message["kind"]]
+            if value.get("theme") in self.library.themes:
+                look["theme"] = value["theme"]
             if value.get("position") in POSITIONS:
-                self.look["position"] = value["position"]
+                look["position"] = value["position"]
                 self.preview, self.live = self._fit(self.preview), self._fit(self.live)
-            if value.get("image") == "" or value.get("image") in background_images():
-                self.look["image"] = value["image"]
-            if "dim" in value:
-                self.look["dim"] = max(0, min(int(value["dim"]), 85))
-            if "numbers" in value:
-                self.look["numbers"] = bool(value["numbers"])
+        self.remember()

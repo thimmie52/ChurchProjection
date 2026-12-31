@@ -222,5 +222,9 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Images uploaded from the operator page
+# Uploads, songs, slides and themes made in the app
 /backgrounds/
+/data/
+
+# Front end
+node_modules/

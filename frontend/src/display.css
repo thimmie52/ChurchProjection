@@ -1,0 +1,7 @@
+html, body { margin: 0; height: 100%; overflow: hidden; }
+html:not(.see-through) { background: #000; }
+#root > .screen { width: 100vw; height: 100vh; }
+:fullscreen { cursor: none; }
+.hints { position: fixed; z-index: 10; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; gap: 10px; }
+.hints.top { bottom: auto; top: 24px; }
+.hints button { font: 16px system-ui, sans-serif; padding: 10px 18px; color: #fff; background: #333; border: 0; border-radius: 6px; cursor: pointer; white-space: nowrap; }

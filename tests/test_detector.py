@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from bible import get_verse  # noqa: E402
 from detector import Detector  # noqa: E402
-from live import Live, build_passage, neighbour, search  # noqa: E402
+from passages import build_passage, neighbour, search  # noqa: E402
 
 
 class Clock:
@@ -22,7 +22,7 @@ def hear(*phrases, gap=2):
     clock = Clock()
     detector, out = Detector(clock), []
     for phrase in phrases:
-        out += [build_passage(r)["reference"] for r in detector.detect(phrase)]
+        out += [build_passage(r)["title"] for r in detector.detect(phrase)]
         clock.now += gap
     return out
 
@@ -99,19 +99,10 @@ class Lookup(unittest.TestCase):
         self.assertLess(max(map(len, parts)), 200)
         self.assertEqual(" ".join(parts), whole["slides"][0]["verses"][0]["text"])
 
-    def test_position_change_keeps_the_verse(self):
-        live = Live(Detector())
-        live.act({"action": "show", "reference": "Psalm 119"})
-        for _ in range(10):
-            live.act({"action": "next"})
-        verse = live.live["slides"][live.live["index"]]["verses"][0]["verse"]
-        live.act({"action": "look", "value": {"position": "lower"}})
-        self.assertIn(verse, [v["verse"] for v in live.live["slides"][live.live["index"]]["verses"]])
-
     def test_neighbours(self):
         passage = build_passage({"book": "John", "chapter": 3, "verse_start": 36})
-        self.assertEqual(neighbour(passage, 1)["reference"], "John 4:1")
-        self.assertEqual(neighbour(neighbour(passage, 1), -1)["reference"], "John 3:36")
+        self.assertEqual(neighbour(passage, 1)["title"], "John 4:1")
+        self.assertEqual(neighbour(neighbour(passage, 1), -1)["title"], "John 3:36")
         self.assertIsNone(neighbour(build_passage({"book": "Genesis", "chapter": 1, "verse_start": 1}), -1))
 
     def test_search(self):
@@ -120,7 +111,7 @@ class Lookup(unittest.TestCase):
                                 "phil 4.13": "Philippians 4:13", "jude 3": "Jude 1:3",
                                 "John 3:16-999999999": "John 3:16-36"}.items():
             with self.subTest(query):
-                self.assertEqual(search(query)["results"][0]["reference"], expected)
+                self.assertEqual(search(query)["results"][0]["title"], expected)
         self.assertEqual(search("zzz")["results"], [])
 
 

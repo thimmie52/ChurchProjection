@@ -4,109 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Operator · Church Projection</title>
-  <link rel="stylesheet" href="/static/screen.css">
-  <link rel="stylesheet" href="/static/operator.css">
+  <script type="module" crossorigin src="/static/assets/operator-Cmg8L12r.js"></script>
+  <link rel="modulepreload" crossorigin href="/static/assets/Screen-C3x-Ag_E.js">
+  <link rel="stylesheet" crossorigin href="/static/assets/Screen-ZmpqWg6l.css">
+  <link rel="stylesheet" crossorigin href="/static/assets/operator-BJ6_MH-0.css">
 </head>
 <body>
-  <header>
-    <h1>Church Projection</h1>
-    <div class="group">
-      <button id="listen" aria-pressed="false">Start listening</button>
-      <label class="inline">Using
-        <select id="source">
-          <option value="chrome">Chrome (needs internet)</option>
-          <option value="whisper">Whisper (offline)</option>
-        </select>
-      </label>
-      <span id="mic-status" role="status"></span>
-    </div>
-    <div class="group end">
-      <fieldset class="modes">
-        <legend class="sr">When a verse is heard</legend>
-        <label title="Heard verses wait for you to show them"><input type="radio" name="mode" value="manual" checked><span>Manual</span></label>
-        <label title="Heard verses with a clear chapter and verse go straight to the projector"><input type="radio" name="mode" value="auto"><span>Auto</span></label>
-      </fieldset>
-      <span id="displays"></span>
-      <button id="open-display">Open projector</button>
-    </div>
-  </header>
-  <p id="notice" role="alert" hidden></p>
-
-  <main>
-    <section class="find" aria-labelledby="find-title">
-      <h2 id="find-title">Find a verse</h2>
-      <form id="search" role="search">
-        <input id="query" type="search" autocomplete="off" spellcheck="false" aria-label="Reference or words"
-               placeholder="john 3:16 or “my shepherd”">
-        <button>Find</button>
-      </form>
-      <ul id="results" class="verses"></ul>
-      <div class="bar"><h2>Heard</h2><button class="quiet" data-action="clear_detections">Clear list</button></div>
-      <ul id="detections" class="verses fill"></ul>
-    </section>
-
-    <section class="desk">
-      <div class="monitors">
-        <div class="monitor preview">
-          <div class="bar"><h2>Preview</h2><span id="preview-ref"></span></div>
-          <div id="preview" class="screen"></div>
-          <div class="controls">
-            <button id="show" class="primary" data-action="show">Show <kbd>Enter</kbd></button>
-            <button id="queue-preview">Add to queue</button>
-          </div>
-          <div id="slides" aria-label="Slides in this passage"></div>
-        </div>
-        <div class="monitor live">
-          <div class="bar"><h2>Live</h2><span id="live-ref"></span></div>
-          <div id="live" class="screen"></div>
-          <div class="controls">
-            <button data-action="previous">Previous <kbd>←</kbd></button>
-            <button data-action="next">Next <kbd>→</kbd></button>
-            <button id="clear" data-action="clear">Clear <kbd>Esc</kbd></button>
-          </div>
-        </div>
-      </div>
-      <div class="transcript">
-        <h2>Transcript</h2>
-        <div id="lines"></div>
-        <p id="interim"></p>
-      </div>
-    </section>
-
-    <section class="side">
-      <div class="bar"><h2>Queue</h2><button class="quiet" data-action="clear_queue">Clear queue</button></div>
-      <ul id="queue" class="verses fill"></ul>
-      <h2>Projector look</h2>
-      <div class="look">
-        <fieldset class="modes positions">
-          <legend>Verse position</legend>
-          <label><input type="radio" name="position" value="full" checked><span>Full</span></label>
-          <label><input type="radio" name="position" value="upper"><span>Upper third</span></label>
-          <label><input type="radio" name="position" value="lower"><span>Lower third</span></label>
-        </fieldset>
-        <label>Colour
-          <select id="theme">
-            <option value="black">Black</option>
-            <option value="navy">Navy</option>
-            <option value="paper">Paper</option>
-            <option value="green">Green screen (OBS)</option>
-          </select>
-        </label>
-        <div>
-          <div class="bar"><span id="image-title">Image</span><button id="add-image">Add image</button></div>
-          <input id="image-file" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
-          <div id="images" role="group" aria-labelledby="image-title"></div>
-        </div>
-        <div id="image-options" hidden>
-          <label>Darken image <input id="dim" type="range" min="0" max="85" step="5"></label>
-          <button id="delete-image" class="quiet">Delete this image</button>
-        </div>
-        <label>Largest text size <input id="size" type="range" min="50" max="150" step="5"></label>
-        <label class="inline"><input id="numbers" type="checkbox"> Verse numbers</label>
-      </div>
-    </section>
-  </main>
-  <script src="/static/screen.js"></script>
-  <script src="/static/operator.js"></script>
+  <div id="root"></div>
 </body>
 </html>
